@@ -42,6 +42,14 @@ function TwitterIcon({ className }: { className?: string }) {
   );
 }
 
+function FacebookIcon({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" width="20" height="20" fill="currentColor" className={className}>
+      <path d="M24 12.073c0-6.627-5.373-12-12-12s-12 5.373-12 12c0 5.99 4.388 10.954 10.125 11.854v-8.385H7.078v-3.47h3.047V9.43c0-3.007 1.792-4.669 4.533-4.669 1.312 0 2.686.235 2.686.235v2.953H15.83c-1.491 0-1.956.925-1.956 1.874v2.25h3.328l-.532 3.47h-2.796v8.385C19.612 23.027 24 18.062 24 12.073z" />
+    </svg>
+  );
+}
+
 
 
 
@@ -51,6 +59,7 @@ export default function ClipFlowHome() {
   const [quickInstaUrl, setQuickInstaUrl] = useState('');
   const [quickTwitchUrl, setQuickTwitchUrl] = useState('');
   const [quickTwitterUrl, setQuickTwitterUrl] = useState('');
+  const [quickFacebookUrl, setQuickFacebookUrl] = useState('');
   const [showAuthModal, setShowAuthModal] = useState(false);
   const [previewImage, setPreviewImage] = useState<string | null>(null);
 
@@ -159,7 +168,7 @@ export default function ClipFlowHome() {
             >
               {/* Badge with NO leading logo */}
               <div className="inline-flex items-center px-4 py-1.5 rounded-full border border-white bg-white text-black text-xs font-bold mb-2 shadow-md">
-                <span>Free video clipper for YouTube, Instagram, X and Twitch</span>
+                <span>Free video clipper for YouTube, Instagram, Facebook, X and Twitch</span>
               </div>
               <h1 className="text-4xl sm:text-5xl lg:text-6xl font-extrabold tracking-tight text-white leading-tight">
                 Clip any video,{' '}
@@ -168,7 +177,7 @@ export default function ClipFlowHome() {
                 </span>
               </h1>
               <p className="text-gray-400 text-base sm:text-lg max-w-2xl mx-auto leading-relaxed">
-                Paste a YouTube, Instagram, X or Twitch link. Trim, crop and pick your aspect ratio, then download just your clip. Free, with no limits.
+                Paste a YouTube, Instagram, Facebook, X or Twitch link. Trim, crop and pick your aspect ratio, then download just your clip. Free, with no limits.
               </p>
             </motion.div>
 
@@ -301,6 +310,39 @@ export default function ClipFlowHome() {
                   </button>
                 </div>
               </form>
+
+              {/* OR Divider 4 */}
+              <div className="flex items-center justify-center my-1 py-0.5">
+                <div className="flex items-center gap-3 w-full max-w-xs">
+                  <div className="flex-1 h-[1px] bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+                  <span className="text-[10px] font-extrabold uppercase tracking-widest text-zinc-500 select-none">OR</span>
+                  <div className="flex-1 h-[1px] bg-gradient-to-r from-transparent via-white/15 to-transparent" />
+                </div>
+              </div>
+
+              {/* 5. Facebook Input (Facebook Blue Brand Button) */}
+              <form onSubmit={(e) => { e.preventDefault(); if (quickFacebookUrl.trim()) handleClipClick(quickFacebookUrl.trim()); }}>
+                <div className="flex items-center bg-[#0a0a0f] border border-white/10 rounded-xl overflow-hidden focus-within:border-blue-500/60 transition-colors shadow-lg shadow-black/40">
+                  <div className="pl-4 pr-2.5 shrink-0">
+                    <FacebookIcon className="text-[#1877F2]" />
+                  </div>
+                  <input
+                    type="url"
+                    value={quickFacebookUrl}
+                    onChange={(e) => setQuickFacebookUrl(e.target.value)}
+                    placeholder="Paste Facebook Video, Reel, or Watch URL..."
+                    className="flex-1 bg-transparent py-3 px-1 text-white placeholder-gray-500 focus:outline-none text-xs sm:text-sm"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!quickFacebookUrl.trim()}
+                    className="flex items-center gap-1.5 px-4 sm:px-5 py-3 text-xs sm:text-sm font-semibold text-white bg-[#1877F2] hover:bg-[#166fe5] disabled:opacity-30 disabled:cursor-not-allowed transition-all shrink-0 shadow-md shadow-blue-600/25 active:scale-95"
+                  >
+                    <Scissors className="w-3.5 h-3.5" />
+                    <span>Clip</span>
+                  </button>
+                </div>
+              </form>
             </motion.div>
           </div>
         </section>
@@ -352,7 +394,7 @@ export default function ClipFlowHome() {
                     Paste Video Link &amp; Click Clip
                   </h3>
                   <p className="text-zinc-400 text-xs sm:text-sm leading-relaxed">
-                    Paste any video URL from YouTube, Instagram Reels, Twitch, or Twitter / X directly into the input bar and click <strong className="text-white font-semibold">Clip</strong>. ClipFlow automatically ingests and prepares the video stream.
+                    Paste any video URL from YouTube, Instagram Reels, Facebook, Twitch, or Twitter / X directly into the input bar and click <strong className="text-white font-semibold">Clip</strong>. ClipFlow automatically ingests and prepares the video stream.
                   </p>
                 </div>
               </div>
@@ -548,6 +590,7 @@ export default function ClipFlowHome() {
               {[
                 { name: 'YouTube', color: '#ff0000' },
                 { name: 'Instagram', color: '#e1306c' },
+                { name: 'Facebook', color: '#1877f2' },
                 { name: 'Twitter / X', color: '#1d9bf0' },
                 { name: 'Twitch', color: '#9147ff' },
               ].map((p) => (
@@ -585,7 +628,7 @@ export default function ClipFlowHome() {
                   <li>✓ Trim, crop and pick the aspect ratio</li>
                   <li>✓ Preview YouTube videos</li>
                   <li className="text-zinc-500">✗ Download files (needs the extension)</li>
-                  <li className="text-zinc-500">✗ Preview Instagram, X and Twitch (needs the extension)</li>
+                  <li className="text-zinc-500">✗ Preview Instagram, Facebook, X and Twitch (needs the extension)</li>
                 </ul>
                 <button
                   onClick={() => {
@@ -606,7 +649,7 @@ export default function ClipFlowHome() {
                 </div>
                 <ul className="space-y-2.5 text-sm text-zinc-300">
                   <li>✓ Download only the part you clip, not the whole video</li>
-                  <li>✓ Preview Instagram, X and Twitch</li>
+                  <li>✓ Preview Instagram, Facebook, X and Twitch</li>
                   <li>✓ Download MP4, MP3, WAV, JPG or PNG</li>
                   <li>✓ Captions and subtitles exported with your clip</li>
                   <li>✓ No limits, no queue, no subscription</li>
@@ -722,6 +765,17 @@ export default function ClipFlowHome() {
                     >
                       <TwitterIcon className="w-3.5 h-3.5 text-zinc-400" />
                       <span>Twitter / X</span>
+                    </a>
+                  </li>
+                  <li>
+                    <a
+                      href="https://facebook.com"
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className="flex items-center gap-2 hover:text-white transition-colors"
+                    >
+                      <FacebookIcon className="w-3.5 h-3.5 text-[#1877F2]" />
+                      <span>Facebook</span>
                     </a>
                   </li>
                 </ul>

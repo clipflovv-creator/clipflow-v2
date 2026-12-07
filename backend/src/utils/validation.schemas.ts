@@ -64,7 +64,7 @@ export const selectPlanSchema = z.object({
 export const downloadLogSchema = z.object({
   jobId: z.string().min(1).max(64),
   anonId: z.string().max(64).optional(),
-  platform: z.enum(['youtube', 'instagram', 'twitter', 'twitch']),
+  platform: z.enum(['youtube', 'instagram', 'twitter', 'twitch', 'facebook']),
   kind: z.string().max(32).optional(),
   url: z.string().url().max(2048),
   title: z.string().max(500).optional(),

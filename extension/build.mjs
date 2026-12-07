@@ -23,6 +23,7 @@ const SITE_MATCHES = [
 const PLATFORM_HOSTS = {
   youtube: ['https://*.youtube.com/*', 'https://*.googlevideo.com/*', 'https://*.ytimg.com/*'],
   instagram: ['https://*.instagram.com/*', 'https://*.cdninstagram.com/*', 'https://*.fbcdn.net/*'],
+  facebook: ['https://*.facebook.com/*', 'https://fb.watch/*', 'https://*.fbcdn.net/*', 'https://*.fbsbx.com/*'],
   twitter: ['https://*.twitter.com/*', 'https://*.x.com/*', 'https://*.twimg.com/*', 'https://api.fxtwitter.com/*'],
   twitch: ['https://*.twitch.tv/*', 'https://*.ttvnw.net/*', 'https://*.jtvnw.net/*', 'https://*.cloudfront.net/*'],
 };

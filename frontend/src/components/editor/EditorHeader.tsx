@@ -31,6 +31,9 @@ export function EditorHeader({
     if (url.includes('instagram')) {
       return { label: 'Instagram', color: 'bg-pink-500/20 text-pink-400 border-pink-500/30' };
     }
+    if (url.includes('facebook') || url.includes('fb.watch')) {
+      return { label: 'Facebook', color: 'bg-blue-600/20 text-blue-400 border-blue-500/30' };
+    }
     if (url.includes('twitter') || url.includes('x.com')) {
       return { label: 'X / Twitter', color: 'bg-zinc-800 text-zinc-300 border-zinc-700' };
     }

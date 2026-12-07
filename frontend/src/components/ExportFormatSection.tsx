@@ -57,7 +57,7 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = ({
   setDownloadAudioBitrate,
   captionFormat,
   setCaptionFormat,
-  captionLang = 'auto',
+  captionLang = 'en',
   setCaptionLang,
   availableCaptions = [],
   availableQualities = [],
@@ -231,16 +231,16 @@ export const ExportFormatSection: React.FC<ExportFormatSectionProps> = ({
               <span className="text-[10px] font-bold text-gray-400 uppercase tracking-wider">Language</span>
               <span className="text-[10px] font-semibold text-emerald-400 flex items-center gap-1">
                 <span className="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse" />
-                {captionLang === 'auto' || !captionLang ? 'Auto Detect' : captionLang.toUpperCase()}
+                {captionLang === 'auto' ? 'Auto Detect' : (captionLang || 'en').toUpperCase()}
               </span>
             </div>
             <select
-              value={captionLang || 'auto'}
+              value={captionLang || 'en'}
               onChange={(e) => setCaptionLang && setCaptionLang(e.target.value)}
               className="w-full bg-black border border-white/15 rounded-md px-2.5 py-1.5 text-xs text-white focus:outline-none focus:border-white/40 cursor-pointer"
             >
-              <option value="auto">✨ Automatic (Original Video Audio / Any)</option>
               <option value="en">English (en)</option>
+              <option value="auto">✨ Automatic (Original Video Audio / Any)</option>
               {Array.from(new Set([
                 ...(availableCaptions || []),
                 'ta', 'hi', 'te', 'es', 'fr', 'de', 'ja', 'ko', 'pt', 'ru', 'ar', 'zh', 'it'

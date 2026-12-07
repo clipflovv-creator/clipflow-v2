@@ -11,7 +11,7 @@ import { BACKEND_URL } from './api';
 const PAGE_SOURCE = 'clipflow-page';
 const EXT_SOURCE = 'clipflow-ext';
 
-export type Platform = 'youtube' | 'instagram' | 'twitter' | 'twitch';
+export type Platform = 'youtube' | 'instagram' | 'twitter' | 'twitch' | 'facebook';
 
 export interface FormatOption {
   id: string;
@@ -119,9 +119,10 @@ function anonId(): string {
 
 export function platformOf(url: string): Platform | null {
   try {
-    const h = new URL(url).hostname.replace(/^(www|m)\./, '');
+    const h = new URL(url).hostname.replace(/^(www|m|web|mbasic|touch)\./, '');
     if (h === 'youtu.be' || h.endsWith('youtube.com')) return 'youtube';
     if (h.endsWith('instagram.com')) return 'instagram';
+    if (h === 'fb.watch' || h.endsWith('facebook.com')) return 'facebook';
     if (h === 'x.com' || h.endsWith('twitter.com')) return 'twitter';
     if (h.endsWith('twitch.tv')) return 'twitch';
   } catch {}

@@ -14,6 +14,7 @@ interface Props {
 
 export default function ExtensionInstallPrompt({ onClose, onDetected, reason = 'info' }: Props) {
   const [installed, setInstalled] = useState(false);
+  const [extVersion, setExtVersion] = useState<string | null>(null);
   // The editor re-renders constantly (playback time); keep the poll timer stable via refs.
   const handlers = useRef({ onClose, onDetected });
   handlers.current = { onClose, onDetected };
@@ -24,6 +25,7 @@ export default function ExtensionInstallPrompt({ onClose, onDetected, reason = '
       const st = await extensionBridge.detect(600);
       if (!st || stopped) return;
       setInstalled(true);
+      setExtVersion(st.version || null);
       if (handlers.current.onDetected) {
         stopped = true;
         clearInterval(timer);
@@ -48,9 +50,21 @@ export default function ExtensionInstallPrompt({ onClose, onDetected, reason = '
         <h2 id="ext-title" className="mb-2 text-lg font-bold text-white">{title}</h2>
         <p className="mb-5 text-slate-400">
           {installed
-            ? 'The extension is installed and ready.'
+            ? `The extension${extVersion ? ` (v${extVersion})` : ''} is installed and ready.`
             : 'One free install. Downloads run on your own connection, so they are fast and never blocked.'}
         </p>
+
+        {installed && (
+          <div className="mb-4">
+            <a
+              href={extensionBridge.installUrl}
+              download="clipflow-extension.zip"
+              className="flex items-center justify-center gap-2 w-full rounded-xl border border-white/15 bg-white/[0.04] px-4 py-2.5 text-center text-xs font-semibold text-slate-200 hover:bg-white/[0.08] transition-all cursor-pointer"
+            >
+              <span>Download Latest Extension (.zip)</span>
+            </a>
+          </div>
+        )}
 
         {!installed && (
           <div className="mb-4 space-y-3 text-left">

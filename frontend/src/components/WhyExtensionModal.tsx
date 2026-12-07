@@ -5,7 +5,7 @@ import { createPortal } from 'react-dom';
 interface Props { onClose: () => void }
 
 const PROBLEMS = [
-  ['Video sites block servers', 'YouTube, Instagram, X and Twitch limit or block downloads that come from data-center servers. A server-based tool breaks often.'],
+  ['Video sites block servers', 'YouTube, Instagram, Facebook, X and Twitch limit or block downloads that come from data-center servers. A server-based tool breaks often.'],
   ['Servers cost money', 'Every download moves gigabytes through our servers. The more people use it, the bigger the bill, so tools like this end up paid or limited.'],
   ['Long videos are slow', 'Most tools download the whole video before cutting. A 20-hour stream just to get 10 seconds wastes time and space.'],
 ];

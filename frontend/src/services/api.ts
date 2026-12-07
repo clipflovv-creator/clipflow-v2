@@ -164,7 +164,7 @@ function jsonResponse(body: unknown, status: number) {
 // ── Download history (the user's library; logged by the extension bridge) ───
 export interface DownloadHistoryItem {
   jobId: string;
-  platform: 'youtube' | 'instagram' | 'twitter' | 'twitch';
+  platform: 'youtube' | 'instagram' | 'twitter' | 'twitch' | 'facebook';
   kind?: string;
   url: string;
   title?: string;

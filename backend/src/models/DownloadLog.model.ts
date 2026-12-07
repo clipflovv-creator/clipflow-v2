@@ -1,6 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 
-export type DownloadPlatform = 'youtube' | 'instagram' | 'twitter' | 'twitch';
+export type DownloadPlatform = 'youtube' | 'instagram' | 'twitter' | 'twitch' | 'facebook';
 export type DownloadStatus = 'started' | 'completed' | 'failed' | 'cancelled';
 export type DownloadAction = 'video' | 'audio' | 'frame' | 'thumbnail' | 'captions';
 
@@ -73,7 +73,7 @@ const DownloadLogSchema = new Schema<IDownloadLog>(
     error: { type: String, maxlength: 1000 },
 
     action: { type: String, enum: ['video', 'audio', 'frame', 'thumbnail', 'captions'], index: true },
-    platform: { type: String, enum: ['youtube', 'instagram', 'twitter', 'twitch'], required: true, index: true },
+    platform: { type: String, enum: ['youtube', 'instagram', 'twitter', 'twitch', 'facebook'], required: true, index: true },
     kind: String,
     url: { type: String, required: true, maxlength: 2048 },
     videoId: { type: String, maxlength: 128 },

@@ -93,6 +93,10 @@ backend/public/downloads/*
 !backend/src/**/*.ts
 !frontend/src/**/*.ts
 !frontend/src/**/*.tsx
+!extension/src/**/*.ts
+!extension/test/**/*.ts
+!e2e/*.ts
+!e2e/tests/**/*.ts
 
 # --- Binaries, Toolchains, & Installers ---
 *.exe

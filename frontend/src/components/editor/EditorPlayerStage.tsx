@@ -31,6 +31,7 @@ interface EditorPlayerStageProps {
   isTwitch: boolean;
   twitchHlsUrl: string;
   isInstagram: boolean;
+  isFacebook?: boolean;
   isTwitter: boolean;
   activeVideoSrc: string;
   activeAudioSrc: string | null;
@@ -78,6 +79,7 @@ export function EditorPlayerStage(props: EditorPlayerStageProps) {
     youtubeId,
     isTwitch,
     isInstagram,
+    isFacebook,
   } = props;
 
   return (
@@ -156,7 +158,7 @@ export function EditorPlayerStage(props: EditorPlayerStageProps) {
                 seekOriginTimeRef={props.seekOriginTimeRef}
                 lastSeekTimeRef={props.lastSeekTimeRef}
               />
-            ) : isInstagram ? (
+            ) : isInstagram || isFacebook ? (
               <InstagramPlayerView
                 videoElementRef={props.videoElementRef}
                 audioElementRef={props.audioElementRef}

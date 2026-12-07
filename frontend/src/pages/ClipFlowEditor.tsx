@@ -127,6 +127,15 @@ export default function ClipFlowEditor() {
     );
   }, [platformInfo, activeUrl]);
 
+  const isFacebook = useMemo(() => {
+    const u = activeUrl.toLowerCase();
+    return Boolean(
+      platformInfo.isFacebook ||
+      u.includes('facebook.com') ||
+      u.includes('fb.watch')
+    );
+  }, [platformInfo, activeUrl]);
+
   // Platform Metadata Hook
   const {
     metadata,
@@ -279,7 +288,7 @@ export default function ClipFlowEditor() {
   const [cropPosition, setCropPosition] = useState<'center' | 'left' | 'right'>(initialSession?.cropPosition || 'center');
   const [downloadFormat, setDownloadFormat] = useState<'mp4' | 'mp3' | 'captions'>(initialSession?.downloadFormat || 'mp4');
   const [captionFormat, setCaptionFormat] = useState<'srt' | 'vtt' | 'txt'>(initialSession?.captionFormat || 'srt');
-  const [captionLang, setCaptionLang] = useState<string>(initialSession?.captionLang || 'auto');
+  const [captionLang, setCaptionLang] = useState<string>(initialSession?.captionLang || 'en');
   const [downloadQuality, setDownloadQuality] = useState('1080p');
   const [downloadAudioBitrate, setDownloadAudioBitrate] = useState<'0' | '320k' | '256k' | '192k' | '128k'>((initialSession?.downloadAudioBitrate as any) || '0');
   const [customFileName, setCustomFileName] = useState(initialSession?.customFileName || '');
@@ -1145,6 +1154,7 @@ export default function ClipFlowEditor() {
                   isTwitch={isTwitch}
                   twitchHlsUrl={twitchHlsUrl}
                   isInstagram={isInstagram}
+                  isFacebook={isFacebook}
                   isTwitter={isTwitter}
                   activeVideoSrc={activeVideoSrc}
                   activeAudioSrc={activeAudioSrc}
