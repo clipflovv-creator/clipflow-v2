@@ -5,8 +5,17 @@
  * The backend base URL is dynamically read from Vite environment variables (VITE_BACKEND_URL).
  */
 
+const rawEnvBackendUrl = ((import.meta.env.VITE_BACKEND_URL as string) || '').trim();
+const isLocalPage =
+  typeof window === 'undefined' ||
+  window.location.hostname === 'localhost' ||
+  window.location.hostname === '127.0.0.1';
+const isLocalEnvBackend = /^https?:\/\/(localhost|127\.0\.0\.1)(:\d+)?(\/|$)/i.test(rawEnvBackendUrl);
+
+// Never let a build-time VITE_BACKEND_URL=http://localhost:3001 leak onto a deployed site (e.g. clipflow.cliy.me);
+// on production domains, use same-origin (/api/* rewritten by vercel.json) unless a non-local backend URL is set.
 export const BACKEND_URL =
-  (import.meta.env.VITE_BACKEND_URL as string) ||
+  (rawEnvBackendUrl && (isLocalPage || !isLocalEnvBackend) ? rawEnvBackendUrl.replace(/\/+$/, '') : '') ||
   (typeof window !== 'undefined' && window.location.port !== '5173'
     ? window.location.origin
     : 'http://localhost:3001');

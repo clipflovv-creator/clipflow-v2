@@ -12,21 +12,67 @@ const FFMPEG = path.resolve(
   '../../backend/node_modules/@ffmpeg-installer/win32-x64/ffmpeg.exe'
 );
 
+const YT_SHORT_URL = 'https://youtube.com/shorts/izoIR--GUvg';
 const YT_TEST_URL = 'https://youtu.be/iah-z0uYtOs';
 const FB_VIDEO_URL = 'https://www.facebook.com/cnn/videos/10155529876156509/';
 const FB_REEL_URL = 'https://www.facebook.com/reel/1491046195556859';
+const X_VIDEO_URL = 'https://x.com/Adamk0_o/status/2112573567443374460';
 
 function probe(file: string) {
   const out = spawnSync(FFMPEG, ['-hide_banner', '-i', file], { encoding: 'utf8' }).stderr;
   const m = out.match(/Duration: (\d+):(\d+):([\d.]+)/);
+  const res = out.match(/Video:.*?\b(\d{3,4}x\d{3,4})\b/)?.[1];
   return {
     raw: out,
     duration: m ? +m[1] * 3600 + +m[2] * 60 + +m[3] : 0,
+    resolution: res,
     hasVideo: /Stream #.*Video:/.test(out),
     hasAudio: /Stream #.*Audio:/.test(out),
     isMp3: /Audio: mp3/.test(out),
   };
 }
+
+test.describe('YouTube Short https://youtube.com/shorts/izoIR--GUvg (vertical 9:16 regression)', () => {
+  test('downloads full 0-20s Short at true 1080x1920 without AV1 ffmpeg error', async ({ page, downloadDir, logs }) => {
+    await page.goto(`http://localhost:5173/editor/studio?url=${encodeURIComponent(YT_SHORT_URL)}&start=0&end=20`);
+    const dlBtn = page.getByRole('button', { name: /Download Clip/ }).first();
+    await expect(dlBtn).toBeEnabled({ timeout: 60_000 });
+
+    await dlBtn.click();
+    await expect(page.getByText(/Saved .* to your Downloads folder/)).toBeVisible({ timeout: 150_000 });
+    const saved = await waitForFile(downloadDir);
+    const info = probe(path.join(downloadDir, saved.name));
+    console.log('[YT Short Full 0-20s]', saved, { duration: info.duration, resolution: info.resolution, hasVideo: info.hasVideo, hasAudio: info.hasAudio });
+
+    expect(info.hasVideo).toBe(true);
+    expect(info.hasAudio).toBe(true);
+    expect(info.resolution).toBe('1080x1920');
+    expect(info.duration).toBeGreaterThan(18);
+    expect(info.duration).toBeLessThan(21);
+
+    await expect.poll(() => logs.find((l) => l.status === 'completed' && l.output === 'mp4'), { timeout: 10_000 }).toBeTruthy();
+  });
+
+  test('downloads trimmed 3s-7s Short with exact libx264 re-encode at 1080x1920', async ({ page, downloadDir, logs }) => {
+    await page.goto(`http://localhost:5173/editor/studio?url=${encodeURIComponent(YT_SHORT_URL)}&start=3&end=7`);
+    const dlBtn = page.getByRole('button', { name: /Download Clip/ }).first();
+    await expect(dlBtn).toBeEnabled({ timeout: 60_000 });
+
+    await dlBtn.click();
+    await expect(page.getByText(/Saved .* to your Downloads folder/)).toBeVisible({ timeout: 150_000 });
+    const saved = await waitForFile(downloadDir);
+    const info = probe(path.join(downloadDir, saved.name));
+    console.log('[YT Short Trimmed 3-7s]', saved, { duration: info.duration, resolution: info.resolution, hasVideo: info.hasVideo, hasAudio: info.hasAudio });
+
+    expect(info.hasVideo).toBe(true);
+    expect(info.hasAudio).toBe(true);
+    expect(info.resolution).toBe('1080x1920');
+    expect(info.duration).toBeGreaterThan(3.4);
+    expect(info.duration).toBeLessThan(4.8);
+
+    await expect.poll(() => logs.find((l) => l.status === 'completed' && l.output === 'mp4'), { timeout: 10_000 }).toBeTruthy();
+  });
+});
 
 test.describe('YouTube https://youtu.be/iah-z0uYtOs (3s MP4, 3s MP3, 20s default English subtitles)', () => {
   test('downloads 3s MP4 clip via the editor', async ({ page, downloadDir, logs }) => {
@@ -143,5 +189,23 @@ test.describe('Facebook clipping (video + reel, preview + 3s MP4 + 3s MP3)', () 
     await expect.poll(() => logs.find((l) => l.status === 'completed' && l.output === 'mp3'), { timeout: 10_000 }).toBeTruthy();
     const log = logs.find((l) => l.status === 'completed' && l.output === 'mp3')!;
     expect(log).toMatchObject({ platform: 'facebook', kind: 'reel', action: 'audio', output: 'mp3', clipSec: 3, __valid: true });
+  });
+
+  test('X / Twitter regression: downloads 3s MP4 clip cleanly', async ({ page, downloadDir, logs }) => {
+    await page.goto(`http://localhost:5173/editor/studio?url=${encodeURIComponent(X_VIDEO_URL)}&start=1&end=4`);
+    const dlBtn = page.getByRole('button', { name: /Download Clip/ }).first();
+    await expect(dlBtn).toBeEnabled({ timeout: 60_000 });
+
+    await dlBtn.click();
+    await expect(page.getByText(/Saved .* to your Downloads folder/)).toBeVisible({ timeout: 150_000 });
+    const saved = await waitForFile(downloadDir);
+    const info = probe(path.join(downloadDir, saved.name));
+    console.log('[X 3s MP4]', saved, { duration: info.duration, hasVideo: info.hasVideo });
+
+    expect(info.hasVideo).toBe(true);
+    expect(info.duration).toBeGreaterThan(2.2);
+    expect(info.duration).toBeLessThan(4.5);
+
+    await expect.poll(() => logs.find((l) => l.status === 'completed' && l.output === 'mp4'), { timeout: 10_000 }).toBeTruthy();
   });
 });

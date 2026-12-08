@@ -111,13 +111,17 @@ export const instagram: Adapter = {
       || (await viaLoggedOutGraphql(code).catch((e) => { lastErr = e?.message || String(e); console.warn('[ClipFlow ext] Instagram logged-out flow failed:', lastErr); return null; }));
     if (!r) throw new Error(`Could not read this Instagram post (${lastErr || 'blocked'}). If it's private, log in to Instagram in this browser and retry.`);
     const seen = new Set<string>();
+    const tierOf = (c: Candidate) => (c.width && c.height ? Math.min(c.width, c.height) : c.height);
     const formats: FormatOption[] = r.candidates
-      .filter((c) => !seen.has(`${c.height}`) && seen.add(`${c.height}`))
-      .sort((a, b) => (b.height || 0) - (a.height || 0))
-      .map((c, i) => ({
-        id: `ig-${i}`, label: c.height ? `${c.height}p` : 'original', height: c.height,
-        hasVideo: true, hasAudio: true, ext: 'mp4', url: c.url,
-      } as FormatOption & { url: string }));
+      .filter((c) => { const t = `${tierOf(c)}`; return !seen.has(t) && seen.add(t); })
+      .sort((a, b) => (tierOf(b) || 0) - (tierOf(a) || 0))
+      .map((c, i) => {
+        const tier = tierOf(c);
+        return {
+          id: `ig-${i}`, label: tier ? `${tier}p` : 'original', height: tier,
+          hasVideo: true, hasAudio: true, ext: 'mp4', url: c.url,
+        } as FormatOption & { url: string };
+      });
     return {
       platform: 'instagram', kind: url.pathname.includes('/reel') ? 'reel' : 'post', id: code, url: url.toString(),
       title: r.title, author: r.author, durationSec: r.duration, thumbnail: r.thumb, formats,

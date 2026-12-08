@@ -124,14 +124,19 @@ async function runDownload(rawUrl: string, opts: Opts, send: (e: JobEvent) => vo
     const plan: Plan = await adapter.plan(info, opts);
     const output: Output = opts.output ?? 'mp4';
     const isImage = output === 'png' || output === 'jpg';
-    const hasRange = opts.startSec !== undefined || opts.endSec !== undefined;
+    const start = opts.startSec ?? 0;
+    const end = opts.endSec ?? info.durationSec;
+    // The editor always sends [0, Math.round(duration)] even when the user didn't trim anything.
+    // Treat full-length ranges as untrimmed so full downloads skip slow libx264 re-encoding!
+    const isFullVideo = !isImage
+      && start <= 0.1
+      && (opts.endSec === undefined || (!!info.durationSec && opts.endSec >= info.durationSec - 0.6));
+    const hasRange = (opts.startSec !== undefined || opts.endSec !== undefined) && !isFullVideo;
     const processing = plan.needsFfmpeg || hasRange || !!opts.videoFilter || output !== 'mp4';
     log(`Plan: ${plan.formatLabel}, ${plan.inputs.length} input(s)${plan.hls ? ', HLS' : ''}${plan.live ? ', LIVE' : ''} → ${processing ? 'fetch + ffmpeg.wasm' : 'direct download'}`);
     send({ event: 'started', jobId, info: publicInfo(info), formatLabel: plan.formatLabel || pickFormat(info).label, usesFfmpeg: processing });
 
     const baseName = opts.filename || info.title;
-    const start = opts.startSec ?? 0;
-    const end = opts.endSec ?? info.durationSec;
     const clipDuration = hasRange && end !== undefined ? Math.max(0.1, end - start) : undefined;
 
     // ── 3a. Direct: the file is already what the user asked for ──
@@ -183,7 +188,7 @@ async function runDownload(rawUrl: string, opts: Opts, send: (e: JobEvent) => vo
         }
         if (input.size && input.url.includes('googlevideo.com')) {
           // Whole YouTube stream: parallel ranges (googlevideo throttles single connections).
-          return { bytes: await fetchRanged(input.url, 0, input.size, signal, (n) => onBytes(n, input.size)), rel: start };
+          return { bytes: await fetchRanged(input.url, 0, input.size, signal, (n) => onBytes(n, input.size)), rel: hasRange || isImage ? start : 0 };
         }
         return { bytes: await fetchBytes(input.url, signal, onBytes), rel: hasRange || isImage ? start : 0 };
       };

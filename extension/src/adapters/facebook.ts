@@ -441,19 +441,35 @@ export function extractFromFacebookHtml(html: string, preferredId?: string): Can
   };
 }
 
+function fbTierHeight(w?: number, h?: number): number | undefined {
+  if (w && h) return Math.min(w, h);
+  return h;
+}
+
+function fbCodecRank(codecs: string): number {
+  if (/av01|hev1|hvc1/i.test(codecs)) return -1;
+  if (/avc1/i.test(codecs)) return 2;
+  if (/vp0?9/i.test(codecs)) return 1;
+  return 0;
+}
+
 function buildFormatsAndStreams(media: CandidateMedia): { formats: FbFormat[]; rawStreams: RawStream[]; durationSec?: number } {
   const dash = media.dashXml ? parseFacebookDashXml(media.dashXml) : { videos: [], audios: [], durationSec: undefined };
   const bestAudio = [...dash.audios].sort((a, b) => b.bandwidth - a.bandwidth)[0];
 
-  // Deduplicate DASH video representations by height, preferring H.264 (avc1) over VP9/AV1, then higher bandwidth.
+  const decodableVideos = dash.videos.filter((v) => fbCodecRank(v.codecs) >= 0);
+  const usableVideos = decodableVideos.length ? decodableVideos : dash.videos;
+
+  // Deduplicate DASH video representations by resolution tier (short edge on vertical Reels), preferring H.264 over VP9.
   const dashByHeight = new Map<number, DashTrack>();
-  for (const v of dash.videos) {
-    if (!v.height) continue;
-    const cur = dashByHeight.get(v.height);
-    const vAvc = v.codecs.includes('avc1');
-    const cAvc = cur?.codecs.includes('avc1') ?? false;
-    if (!cur || (vAvc && !cAvc) || (vAvc === cAvc && v.bandwidth > cur.bandwidth)) {
-      dashByHeight.set(v.height, v);
+  for (const v of usableVideos) {
+    const tier = fbTierHeight(v.width, v.height);
+    if (!tier) continue;
+    const cur = dashByHeight.get(tier);
+    const vr = fbCodecRank(v.codecs);
+    const cr = cur ? fbCodecRank(cur.codecs) : -99;
+    if (!cur || vr > cr || (vr === cr && v.bandwidth > cur.bandwidth)) {
+      dashByHeight.set(tier, v);
     }
   }
 

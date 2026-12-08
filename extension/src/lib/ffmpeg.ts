@@ -62,7 +62,15 @@ async function run(inputs: Array<[string, Uint8Array]>, args: string[] | Pass[],
   const job = queue.then(async () => {
     ffLog('[ffmpeg] loading engine...');
     const ff = await getFFmpeg();
+    const recentLogs: string[] = [];
+    const onLog = ({ message }: { message: string }) => {
+      if (message && !message.startsWith('frame=')) {
+        recentLogs.push(message);
+        if (recentLogs.length > 15) recentLogs.shift();
+      }
+    };
     const progress = ({ progress }: { progress: number }) => onProgress?.(Math.min(100, Math.max(0, progress * 100)));
+    ff.on('log', onLog);
     ff.on('progress', progress);
     const t0 = performance.now();
     try {
@@ -78,12 +86,17 @@ async function run(inputs: Array<[string, Uint8Array]>, args: string[] | Pass[],
         const pass = i === passes.length - 1 ? [...argsI, output] : argsI;
         ffLog(`[ffmpeg] exec ${pass.join(' ')}`);
         const code = await ff.exec(pass);
-        if (code !== 0) throw new Error(`ffmpeg exited with code ${code}`);
+        if (code !== 0) {
+          const detail = recentLogs.slice(-4).join(' | ');
+          ffLog(`[ffmpeg] failed (code ${code}): ${detail}`);
+          throw new Error(`ffmpeg exited with code ${code}${detail ? ` (${detail})` : ''}`);
+        }
       }
       const data = (await ff.readFile(output)) as Uint8Array;
       ffLog(`[ffmpeg] done in ${Math.round(performance.now() - t0)}ms → ${(data.byteLength / 1048576).toFixed(1)} MB`);
       return new Blob([data as BlobPart], { type: MIME[output.split('.').pop()!] ?? 'application/octet-stream' });
     } finally {
+      ff.off('log', onLog);
       ff.off('progress', progress);
       for (const name of [...inputs.map(([n]) => n), output, 'mux.mp4', 'probe.txt']) await ff.deleteFile(name).catch(() => {});
     }
@@ -155,12 +168,16 @@ export function render(o: RenderOptions): Promise<Blob> {
   if (useVideo && o.audio && !o.filter && !o.exact) {
     const vRel = o.vStart ?? 0;
     const aRel = o.aStart ?? vRel;
+    const audioCopy = o.audioExt === 'webm' ? ['-c:a', 'aac', '-b:a', '192k'] : ['-c:a', 'copy'];
+    if (!vRel && !aRel && !o.duration) {
+      return run(inputs, ['-i', vIn, '-i', aIn, '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy', ...audioCopy, '-movflags', '+faststart'], 'out.mp4', o.onProgress);
+    }
     const seek = Math.max(vRel, aRel);
     const mux = [
       '-itsoffset', fmt(seek - vRel), '-i', vIn,
       '-itsoffset', fmt(seek - aRel), '-i', aIn,
       '-map', '0:v:0', '-map', '1:a:0', '-c:v', 'copy',
-      ...(o.audioExt === 'webm' ? ['-c:a', 'aac', '-b:a', '192k'] : ['-c:a', 'copy']),
+      ...audioCopy,
       'mux.mp4',
     ];
     // Find the last video keyframe at/before the requested start and cut BOTH streams there, so audio
@@ -192,8 +209,10 @@ export function render(o: RenderOptions): Promise<Blob> {
   if (useVideo && o.audio) args.push('-map', '0:v:0', '-map', '1:a:0');
   if (o.filter || o.exact) {
     // Decoding seek: frame-exact start, both streams cut at the same instant.
-    if (o.filter) args.push('-vf', o.filter);
-    args.push('-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-avoid_negative_ts', 'make_zero');
+    // yuv420p requires even width & height; guard against odd-dimension sources (e.g. 480x853 vertical videos).
+    const evenScale = 'scale=trunc(iw/2)*2:trunc(ih/2)*2';
+    const vf = o.filter ? `${o.filter},${evenScale}` : evenScale;
+    args.push('-vf', vf, '-c:v', 'libx264', '-preset', 'ultrafast', '-crf', '20', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '192k', '-avoid_negative_ts', 'make_zero');
   } else {
     // Single input (Twitch / Instagram / X): one demuxer, so a keyframe cut keeps A/V in sync.
     // make_zero puts the first frame at 0 instead of relying on players honouring MP4 edit lists.

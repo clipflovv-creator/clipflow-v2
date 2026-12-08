@@ -69,6 +69,8 @@ app.set('trust proxy', 1);
 // CORS configuration supporting credentials (cookies)
 const allowedOrigins = [
   FRONTEND_URL,
+  'https://clipflow.cliy.me',
+  'https://clipflow-v2.vercel.app',
   'https://clipflow-lake.vercel.app',
   'http://localhost:5173',
   'http://localhost:3000',

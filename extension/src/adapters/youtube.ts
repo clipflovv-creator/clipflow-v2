@@ -21,7 +21,7 @@ const ANON_CLIENTS: Types.InnerTubeClient[] = ['VISIONOS', 'TV', 'IOS', 'ANDROID
 const AUTH_CLIENTS: Types.InnerTubeClient[] = ['TV', 'WEB', 'MWEB', 'IOS'];
 
 interface Stream {
-  url: string; size: number; mime: string; height?: number; fps?: number; bitrate: number; label: string;
+  url: string; size: number; mime: string; width?: number; height?: number; fps?: number; bitrate: number; label: string;
   initEnd?: number; indexStart?: number; indexEnd?: number;   // fMP4 byte layout, enables range downloads
   language?: string; isDefaultAudio?: boolean;
 }
@@ -155,33 +155,60 @@ function audioPriority(s: Stream): number {
   return 0;
 }
 
+/**
+ * Resolution tier for both landscape (1920x1080 → 1080) and vertical Shorts (1080x1920, label "1080p60" → 1080).
+ * Using raw pixel height (1920) on 9:16 Shorts caused maxHeight=1080 to skip 1080p and 720p!
+ */
+function resolutionTier(s: Stream): number | undefined {
+  const fromLabel = parseInt(s.label, 10);
+  if (fromLabel >= 144) return fromLabel;
+  if (s.width && s.height) return Math.min(s.width, s.height);
+  return s.height;
+}
+
+/**
+ * ffmpeg.wasm (@ffmpeg/core) includes H.264 (avc1) and VP9 decoders, NOT AV1 (av01) or HEVC.
+ * Picking av01 causes ffmpeg.wasm to exit with code 1 whenever re-encoding or capturing frames.
+ */
+function videoCodecRank(s: Stream): number {
+  if (s.mime.includes('av01') || s.mime.includes('hev1') || s.mime.includes('hvc1')) return -1;
+  if (s.mime.includes('mp4') && s.mime.includes('avc1')) return 3;
+  if (s.mime.includes('vp9') || s.mime.includes('vp09')) return 2;
+  if (s.mime.includes('mp4')) return 1;
+  return 0;
+}
+
 function buildFormats(streams: Awaited<ReturnType<typeof resolveStreams>>['streams']): YtFormat[] {
   const isMp4 = (s: Stream) => s.mime.includes('mp4');
-  const isAvc = (s: Stream) => isMp4(s) && s.mime.includes('avc1');
   const audios = streams
     .filter((s) => s.hasAudio && !s.hasVideo)
     .sort((a, b) => audioPriority(b) - audioPriority(a) || b.bitrate - a.bitrate);
   const bestM4a = audios.find(isMp4);
   const bestWebmAudio = audios.find((s) => s.mime.includes('webm'));
 
-  // One option per height: H.264/MP4 when available (plays everywhere), else MP4/WebM (VP9/AV1, > 1080p).
-  const byHeight = new Map<number, Stream>();
-  for (const v of streams.filter((s) => s.hasVideo && !s.hasAudio && s.height)) {
-    const cur = byHeight.get(v.height!);
-    const better = !cur
-      || (isAvc(v) && !isAvc(cur))
-      || (isAvc(v) === isAvc(cur) && isMp4(v) && !isMp4(cur))
-      || (isAvc(v) === isAvc(cur) && isMp4(v) === isMp4(cur) && v.bitrate > cur.bitrate);
-    if (better) byHeight.set(v.height!, v);
+  const videoCandidates = streams.filter((s) => s.hasVideo && !s.hasAudio && s.height);
+  const decodable = videoCandidates.filter((s) => videoCodecRank(s) >= 0);
+  const usableVideos = decodable.length ? decodable : videoCandidates;
+
+  // One option per resolution tier: H.264/MP4 when available (plays & re-encodes everywhere), else VP9.
+  const byTier = new Map<number, Stream>();
+  for (const v of usableVideos) {
+    const tier = resolutionTier(v);
+    if (!tier) continue;
+    const cur = byTier.get(tier);
+    const vr = videoCodecRank(v);
+    const cr = cur ? videoCodecRank(cur) : -99;
+    const better = !cur || vr > cr || (vr === cr && v.bitrate > cur.bitrate);
+    if (better) byTier.set(tier, v);
   }
 
   const formats: YtFormat[] = [];
-  for (const v of [...byHeight.values()].sort((a, b) => b.height! - a.height!)) {
-    // AAC audio muxes into MP4 with any video codec (H.264 / VP9 / AV1), so prefer it.
+  for (const [tier, v] of [...byTier.entries()].sort((a, b) => b[0] - a[0])) {
+    // AAC audio muxes into MP4 with any video codec (H.264 / VP9), so prefer it.
     const audio = bestM4a ?? bestWebmAudio;
     if (!audio) continue;
     formats.push({
-      id: `v${v.height}-${isMp4(v) ? 'mp4' : 'webm'}`, label: v.label, height: v.height, hasVideo: true, hasAudio: true,
+      id: `v${tier}-${isMp4(v) ? 'mp4' : 'webm'}`, label: v.label, height: tier, hasVideo: true, hasAudio: true,
       ext: isMp4(v) ? 'mp4' : 'webm', sizeBytes: v.size + audio.size, video: v, audio,
     });
   }
