@@ -97,6 +97,10 @@ interface DashTrack {
   fps?: number;
   hasVideo: boolean;
   hasAudio: boolean;
+  language?: string;
+  isDefaultAudio?: boolean;
+  isDubbed?: boolean;
+  audioScore?: number;
   layout?: { initEnd: number; indexStart: number; indexEnd: number };
 }
 
@@ -154,13 +158,18 @@ export function parseFacebookDashXml(rawXml: string): { videos: DashTrack[]; aud
   const videos: DashTrack[] = [];
   const audios: DashTrack[] = [];
 
+  let audioSetOrder = 0;
+
   for (const adaptMatch of xml.matchAll(/<AdaptationSet\b([^>]*)>([\s\S]*?)<\/AdaptationSet>/gi)) {
     const adaptAttrs = adaptMatch[1];
     const adaptBody = adaptMatch[2];
     const adaptContentType = adaptAttrs.match(/\bcontentType="([^"]+)"/i)?.[1]?.toLowerCase();
     const adaptMime = adaptAttrs.match(/\bmimeType="([^"]+)"/i)?.[1];
+    const adaptLang = adaptAttrs.match(/\blang="([^"]+)"/i)?.[1];
     const adaptFpsRaw = adaptAttrs.match(/\bframeRate="(\d+)(?:\/(\d+))?"/i);
     const adaptFps = adaptFpsRaw ? Math.round(Number(adaptFpsRaw[1]) / Number(adaptFpsRaw[2] || 1)) : undefined;
+    const isAudioAdapt = adaptContentType === 'audio' || (adaptMime?.startsWith('audio/') ?? false);
+    const currentAudioOrder = isAudioAdapt ? audioSetOrder++ : -1;
 
     for (const repMatch of adaptBody.matchAll(/<Representation\b([^>]*)>([\s\S]*?)<\/Representation>/gi)) {
       const attrs = repMatch[1];
@@ -188,6 +197,31 @@ export function parseFacebookDashXml(rawXml: string): { videos: DashTrack[]; aud
         : undefined;
 
       const isAudio = adaptContentType === 'audio' || mimeType.startsWith('audio/') || (!width && !height && /mp4a|opus/i.test(codecs));
+      let language: string | undefined;
+      let isDefaultAudio: boolean | undefined;
+      let isDubbed: boolean | undefined;
+      let audioScore: number | undefined;
+      if (isAudio) {
+        language = attr('lang') || adaptLang;
+        const roleValues = [
+          ...[...adaptBody.matchAll(/<Role\b[^>]*\bvalue="([^"]+)"/gi)].map((m) => m[1]),
+          ...[...body.matchAll(/<Role\b[^>]*\bvalue="([^"]+)"/gi)].map((m) => m[1]),
+        ];
+        const encTag = attr('FBEncodingTag') || '';
+        const dub = roleValues.some((r) => /^(?:dub|alternate|supplementary|commentary)$/i.test(r))
+          || /\bdub(?:bed)?\b/i.test(encTag)
+          || /\bdub(?:bed)?\b/i.test(adaptAttrs);
+        const def = !dub && (
+          roleValues.some((r) => /^main$/i.test(r))
+          || /\bFBIsDefaultTrack="true"/i.test(adaptAttrs)
+          || /\bFBIsDefaultTrack="true"/i.test(attrs)
+          || /\boriginal\b/i.test(encTag)
+        );
+        const order = currentAudioOrder >= 0 ? currentAudioOrder : audioSetOrder++;
+        isDubbed = dub || undefined;
+        isDefaultAudio = def || undefined;
+        audioScore = (dub ? -1000 : 0) + (def ? 500 : 0) + (order === 0 ? 100 : 0);
+      }
       const track: DashTrack = {
         id,
         url,
@@ -199,6 +233,10 @@ export function parseFacebookDashXml(rawXml: string): { videos: DashTrack[]; aud
         fps: adaptFps,
         hasVideo: !isAudio,
         hasAudio: isAudio,
+        language,
+        isDefaultAudio,
+        isDubbed,
+        audioScore,
         layout,
       };
       if (isAudio) audios.push(track);
@@ -455,7 +493,7 @@ function fbCodecRank(codecs: string): number {
 
 function buildFormatsAndStreams(media: CandidateMedia): { formats: FbFormat[]; rawStreams: RawStream[]; durationSec?: number } {
   const dash = media.dashXml ? parseFacebookDashXml(media.dashXml) : { videos: [], audios: [], durationSec: undefined };
-  const bestAudio = [...dash.audios].sort((a, b) => b.bandwidth - a.bandwidth)[0];
+  const bestAudio = [...dash.audios].sort((a, b) => (b.audioScore ?? 0) - (a.audioScore ?? 0) || b.bandwidth - a.bandwidth)[0];
 
   const decodableVideos = dash.videos.filter((v) => fbCodecRank(v.codecs) >= 0);
   const usableVideos = decodableVideos.length ? decodableVideos : dash.videos;
@@ -523,7 +561,9 @@ function buildFormatsAndStreams(media: CandidateMedia): { formats: FbFormat[]; r
       bitrate: bestAudio.bandwidth,
       hasVideo: false,
       hasAudio: true,
-      isDefaultAudio: true,
+      language: bestAudio.language,
+      isDefaultAudio: !bestAudio.isDubbed,
+      isDubbed: bestAudio.isDubbed,
     });
   }
 

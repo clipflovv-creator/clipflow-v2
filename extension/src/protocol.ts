@@ -27,6 +27,7 @@ export interface RawStream {
   hasAudio: boolean;
   language?: string;
   isDefaultAudio?: boolean;
+  isDubbed?: boolean;
 }
 
 export interface MediaInfo {

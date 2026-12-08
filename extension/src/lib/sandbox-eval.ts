@@ -4,13 +4,15 @@
 let nextId = 0;
 const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
 
-window.addEventListener('message', (e) => {
-  const { id, result, error } = e.data || {};
-  const p = pending.get(id);
-  if (!p) return;
-  pending.delete(id);
-  error ? p.reject(new Error(error)) : p.resolve(result);
-});
+if (typeof window !== 'undefined') {
+  window.addEventListener('message', (e) => {
+    const { id, result, error } = e.data || {};
+    const p = pending.get(id);
+    if (!p) return;
+    pending.delete(id);
+    error ? p.reject(new Error(error)) : p.resolve(result);
+  });
+}
 
 export function sandboxEval(code: string): Promise<any> {
   const frame = document.getElementById('sandbox') as HTMLIFrameElement | null;

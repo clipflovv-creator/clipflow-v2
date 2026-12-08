@@ -89,6 +89,9 @@ async function run(inputs: Array<[string, Uint8Array]>, args: string[] | Pass[],
         if (code !== 0) {
           const detail = recentLogs.slice(-4).join(' | ');
           ffLog(`[ffmpeg] failed (code ${code}): ${detail}`);
+          if (/\.(?:mp3|m4a|wav)$/i.test(output) && /does not contain any stream|Output file is empty|matches no streams/i.test(recentLogs.join(' '))) {
+            throw new Error('This video has no audio track.');
+          }
           throw new Error(`ffmpeg exited with code ${code}${detail ? ` (${detail})` : ''}`);
         }
       }

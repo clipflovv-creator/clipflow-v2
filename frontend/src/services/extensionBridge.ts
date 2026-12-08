@@ -219,8 +219,8 @@ function toEditorMetadata(info: MediaInfo & { rawStreams: any[] }) {
       tbr: st.bitrate ? st.bitrate / 1000 : undefined,
       abr: st.hasAudio && !st.hasVideo && st.bitrate ? st.bitrate / 1000 : undefined,
       language: st.language,
-      language_preference: st.isDefaultAudio ? 10 : 0,
-      format_note: st.height ? `${st.height}p` : 'audio',
+      language_preference: st.isDefaultAudio ? 10 : st.isDubbed ? -10 : 0,
+      format_note: st.height ? `${st.height}p` : st.isDefaultAudio ? 'audio original (default)' : st.isDubbed ? 'audio dubbed' : 'audio',
     };
   });
   return {

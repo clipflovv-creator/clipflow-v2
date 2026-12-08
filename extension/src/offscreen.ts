@@ -134,6 +134,11 @@ async function runDownload(rawUrl: string, opts: Opts, send: (e: JobEvent) => vo
     const hasRange = (opts.startSec !== undefined || opts.endSec !== undefined) && !isFullVideo;
     const processing = plan.needsFfmpeg || hasRange || !!opts.videoFilter || output !== 'mp4';
     log(`Plan: ${plan.formatLabel}, ${plan.inputs.length} input(s)${plan.hls ? ', HLS' : ''}${plan.live ? ', LIVE' : ''} → ${processing ? 'fetch + ffmpeg.wasm' : 'direct download'}`);
+    const audioInput = plan.inputs.find((i) => i.kind === 'audio');
+    const audioMeta = audioInput ? info.rawStreams?.find((s) => s.url === audioInput.url) : undefined;
+    if (audioMeta?.language) {
+      log(`Audio track: ${audioMeta.language}${audioMeta.isDefaultAudio ? ' (original/default)' : audioMeta.isDubbed ? ' (dubbed)' : ''}`);
+    }
     send({ event: 'started', jobId, info: publicInfo(info), formatLabel: plan.formatLabel || pickFormat(info).label, usesFfmpeg: processing });
 
     const baseName = opts.filename || info.title;

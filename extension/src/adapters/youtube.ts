@@ -23,7 +23,7 @@ const AUTH_CLIENTS: Types.InnerTubeClient[] = ['TV', 'WEB', 'MWEB', 'IOS'];
 interface Stream {
   url: string; size: number; mime: string; width?: number; height?: number; fps?: number; bitrate: number; label: string;
   initEnd?: number; indexStart?: number; indexEnd?: number;   // fMP4 byte layout, enables range downloads
-  language?: string; isDefaultAudio?: boolean;
+  language?: string; isDefaultAudio?: boolean; isDubbed?: boolean; audioScore?: number; trackName?: string;
 }
 type YtFormat = FormatOption & { video?: Stream; audio?: Stream };
 
@@ -98,13 +98,30 @@ async function tryClient(tube: Innertube, id: string, client: Types.InnerTubeCli
     if (!f.content_length) continue;
     const url = await f.decipher(tube.session.player).catch(() => '');
     if (!url) continue;
+    const aud = f.has_audio ? scoreYouTubeAudio({
+      hasXtags: Boolean((f as any).xtags),
+      url,
+      isOriginalFlag: f.is_original,
+      isDubbedFlag: (f as any).is_dubbed,
+      isAutoDubbedFlag: (f as any).is_auto_dubbed,
+      isDescriptiveFlag: (f as any).is_descriptive,
+      isSecondaryFlag: (f as any).is_secondary,
+      isDrc: (f as any).is_drc,
+      language: f.language,
+      trackId: (f as any).audio_track?.id,
+      trackDisplayName: (f as any).audio_track?.display_name,
+      audioIsDefault: (f as any).audio_track?.audio_is_default,
+    }) : null;
     streams.push({
       url, size: f.content_length, mime: f.mime_type, height: f.height, fps: f.fps, bitrate: f.bitrate,
       label: f.quality_label || f.audio_quality || `${Math.round(f.bitrate / 1000)}k`,
       hasVideo: f.has_video, hasAudio: f.has_audio, itag: f.itag, width: f.width,
       initEnd: f.init_range?.end, indexStart: f.index_range?.start, indexEnd: f.index_range?.end,
-      language: f.language ?? undefined,
-      isDefaultAudio: Boolean(f.is_original || (f as any).is_default || (f as any).audio_track?.audio_is_default) || undefined,
+      language: aud?.language ?? f.language ?? undefined,
+      isDefaultAudio: aud?.isOriginal || undefined,
+      isDubbed: aud?.isDubbed || undefined,
+      audioScore: aud?.score,
+      trackName: (f as any).audio_track?.display_name ?? undefined,
     });
   }
   if (!streams.length) throw new Error('no decipherable streams');
@@ -145,14 +162,73 @@ async function resolveStreams(id: string) {
   throw new Error(`YouTube blocked every client (${reasons.join(' | ')})`);
 }
 
-function audioPriority(s: Stream): number {
-  // Multi-audio YouTube videos include AI-dubbed tracks (fr-FR, de-DE, hi...) that often have slightly
-  // higher bitrates than the original track. Always prefer the original/default track first, then English
-  // or single-track untagged audio, before comparing bitrates.
-  if (s.isDefaultAudio) return 3;
-  if (!s.language) return 2;
-  if (/^en\b/i.test(s.language)) return 1;
-  return 0;
+export interface YouTubeAudioMeta {
+  hasXtags?: boolean;
+  url?: string;
+  isOriginalFlag?: boolean;
+  isDubbedFlag?: boolean;
+  isAutoDubbedFlag?: boolean;
+  isDescriptiveFlag?: boolean;
+  isSecondaryFlag?: boolean;
+  isDrc?: boolean;
+  language?: string | null;
+  trackId?: string | null;
+  trackDisplayName?: string | null;
+  audioIsDefault?: boolean | null;
+}
+
+/**
+ * Scores a YouTube audio track so the creator's original / default audio always beats dubbed tracks
+ * (even when youtubei.js falsely sets is_original=true on tracks without xtags, or when YouTube
+ * geo-defaults a local AI dub).
+ */
+export function scoreYouTubeAudio(meta: YouTubeAudioMeta): { score: number; isOriginal: boolean; isDubbed: boolean; language?: string } {
+  let urlXtags = '';
+  if (meta.url) {
+    const raw = meta.url.match(/[?&]xtags=([^&]+)/)?.[1];
+    if (raw) {
+      try { urlXtags = decodeURIComponent(raw); } catch { urlXtags = raw; }
+    }
+  }
+
+  const language = meta.language
+    || urlXtags.match(/(?:^|:)lang=([^:&]+)/)?.[1]
+    || meta.trackId?.split('.')[0]
+    || undefined;
+
+  const isDubbed = Boolean(
+    meta.isDubbedFlag
+    || meta.isAutoDubbedFlag
+    || meta.isDescriptiveFlag
+    || meta.isSecondaryFlag
+    || /acont=(?:dubbed|dubbed-auto|descriptive|secondary)\b/i.test(urlXtags)
+    || /\b(?:dubbed|auto-dubbed|descriptive)\b/i.test(meta.trackDisplayName || '')
+    || /\.(?:3|10)$/.test(meta.trackId || '')
+  );
+
+  // Only trust youtubei.js is_original when xtags actually existed; when xtags is absent,
+  // Format.js sets is_original=true on every track including Urdu/Bengali dubs.
+  const isOriginal = !isDubbed && (
+    /acont=original\b/i.test(urlXtags)
+    || /\boriginal\b/i.test(meta.trackDisplayName || '')
+    || /\.4$/.test(meta.trackId || '')
+    || (Boolean(meta.hasXtags) && Boolean(meta.isOriginalFlag) && (!meta.trackDisplayName || Boolean(meta.audioIsDefault)))
+  );
+
+  let score = 0;
+  if (isOriginal) score += 1000;
+  if (isDubbed) score -= 1000;
+  if (meta.audioIsDefault) score += 300;
+  if (!meta.trackId && !meta.trackDisplayName && !language) score += 100;
+  if (!isDubbed && language && /^en\b/i.test(language)) score += 50;
+  if (!meta.isDrc) score += 10;
+
+  return {
+    score,
+    isOriginal: isOriginal || (!isDubbed && Boolean(meta.audioIsDefault)),
+    isDubbed,
+    language,
+  };
 }
 
 /**
@@ -182,7 +258,7 @@ function buildFormats(streams: Awaited<ReturnType<typeof resolveStreams>>['strea
   const isMp4 = (s: Stream) => s.mime.includes('mp4');
   const audios = streams
     .filter((s) => s.hasAudio && !s.hasVideo)
-    .sort((a, b) => audioPriority(b) - audioPriority(a) || b.bitrate - a.bitrate);
+    .sort((a, b) => (b.audioScore ?? 0) - (a.audioScore ?? 0) || b.bitrate - a.bitrate);
   const bestM4a = audios.find(isMp4);
   const bestWebmAudio = audios.find((s) => s.mime.includes('webm'));
 
@@ -242,7 +318,7 @@ export const youtube: Adapter = {
     const f = (audioOnly ? info.formats.find((x) => x.id === 'audio') : undefined)
       ?? (pickFormat(info, options.formatId, options.maxHeight) as YtFormat);
     const yf = f as YtFormat;
-    console.log(`[ClipFlow ext] YouTube format: ${yf.label} (video ${yf.video?.mime ?? 'none'}, audio ${yf.audio?.mime ?? 'none'})`);
+    console.log(`[ClipFlow ext] YouTube format: ${yf.label} (video ${yf.video?.mime ?? 'none'}, audio ${yf.audio?.mime ?? 'none'} lang=${yf.audio?.language ?? 'default'} track=${yf.audio?.trackName ?? 'primary'})`);
     // YouTube serves video and audio separately (DASH) → always needs ffmpeg to join them.
     const toInput = (st: Stream, kind: 'video' | 'audio') => ({
       url: st.url, kind, mime: st.mime, size: st.size,

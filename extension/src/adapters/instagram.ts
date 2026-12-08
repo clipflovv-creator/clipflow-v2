@@ -19,7 +19,7 @@ export function mediaIdFromShortcode(code: string): string {
 
 interface Candidate { url: string; width?: number; height?: number }
 
-function fromApiItem(item: any): { candidates: Candidate[]; title: string; author?: string; duration?: number; thumb?: string } | null {
+function fromApiItem(item: any): { candidates: Candidate[]; title: string; author?: string; duration?: number; thumb?: string; hasAudio: boolean } | null {
   const media = item.video_versions ? item : item.carousel_media?.find((m: any) => m.video_versions);
   if (!media?.video_versions?.length) return null;
   return {
@@ -28,6 +28,7 @@ function fromApiItem(item: any): { candidates: Candidate[]; title: string; autho
     author: item.user?.username,
     duration: media.video_duration,
     thumb: media.image_versions2?.candidates?.[0]?.url,
+    hasAudio: media.has_audio !== false,
   };
 }
 
@@ -119,7 +120,7 @@ export const instagram: Adapter = {
         const tier = tierOf(c);
         return {
           id: `ig-${i}`, label: tier ? `${tier}p` : 'original', height: tier,
-          hasVideo: true, hasAudio: true, ext: 'mp4', url: c.url,
+          hasVideo: true, hasAudio: r.hasAudio, ext: 'mp4', url: c.url,
         } as FormatOption & { url: string };
       });
     return {
@@ -129,6 +130,10 @@ export const instagram: Adapter = {
   },
 
   plan(info, options) {
+    const audioOnly = !!options.output && ['mp3', 'm4a', 'wav'].includes(options.output);
+    if (audioOnly && info.formats.every((x) => !x.hasAudio)) {
+      throw new Error('This Instagram video has no audio track.');
+    }
     const f = pickFormat(info, options.formatId, options.maxHeight) as FormatOption & { url: string };
     return { formatLabel: f.label, inputs: [{ url: f.url, referer: 'https://www.instagram.com/' }], needsFfmpeg: false, durationSec: info.durationSec };
   },

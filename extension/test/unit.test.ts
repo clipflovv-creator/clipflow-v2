@@ -5,6 +5,7 @@ import { targetOf } from '../src/adapters/twitch';
 import { mediaIdFromShortcode, shortcodeOf } from '../src/adapters/instagram';
 import { tweetIdOf } from '../src/adapters/twitter';
 import { facebookTargetOf, parseFacebookDashXml, extractFromFacebookHtml } from '../src/adapters/facebook';
+import { scoreYouTubeAudio } from '../src/adapters/youtube';
 
 const u = (s: string) => new URL(s);
 
@@ -83,6 +84,147 @@ describe('facebook', () => {
       durationSec: 12.5,
       progressiveHd: 'https://video.xx.fbcdn.net/right_hd.mp4',
     });
+  });
+
+  it('ranks main/default audio ahead of higher-bandwidth dubbed audio in Facebook DASH MPD', () => {
+    const xml = `<MPD><Period>
+      <AdaptationSet contentType="audio" lang="ur">
+        <Role value="dub"/>
+        <Representation id="ur-dub" bandwidth="128000" codecs="mp4a.40.2" mimeType="audio/mp4"><BaseURL>https://video.xx.fbcdn.net/ur.mp4</BaseURL></Representation>
+      </AdaptationSet>
+      <AdaptationSet contentType="audio" lang="bn" FBIsDefaultTrack="false">
+        <Role value="alternate"/>
+        <Representation id="bn-dub" bandwidth="128000" codecs="mp4a.40.2" mimeType="audio/mp4" FBEncodingTag="dash_dubbed_audio"><BaseURL>https://video.xx.fbcdn.net/bn.mp4</BaseURL></Representation>
+      </AdaptationSet>
+      <AdaptationSet contentType="audio" lang="en" FBIsDefaultTrack="true">
+        <Role value="main"/>
+        <Representation id="en-orig" bandwidth="64000" codecs="mp4a.40.2" mimeType="audio/mp4"><BaseURL>https://video.xx.fbcdn.net/en.mp4</BaseURL></Representation>
+      </AdaptationSet>
+    </Period></MPD>`;
+    const parsed = parseFacebookDashXml(xml);
+    const best = [...parsed.audios].sort((a, b) => (b.audioScore ?? 0) - (a.audioScore ?? 0) || b.bandwidth - a.bandwidth)[0];
+    expect(best.id).toBe('en-orig');
+    expect(best.isDefaultAudio).toBe(true);
+    expect(best.isDubbed).toBeUndefined();
+  });
+});
+
+describe('youtube original/default audio scoring', () => {
+  it('picks original en-US over higher-bitrate Urdu/Bengali auto-dubs when xtags is present', () => {
+    const ur = scoreYouTubeAudio({
+      hasXtags: true,
+      url: 'https://rr1.googlevideo.com/videoplayback?xtags=acont%3Ddubbed-auto%3Alang%3Dur',
+      isOriginalFlag: false,
+      isAutoDubbedFlag: true,
+      language: 'ur',
+      trackId: 'ur.10',
+      trackDisplayName: 'Urdu',
+      audioIsDefault: false,
+    });
+    const bn = scoreYouTubeAudio({
+      hasXtags: true,
+      url: 'https://rr1.googlevideo.com/videoplayback?xtags=acont%3Ddubbed%3Alang%3Dbn',
+      isOriginalFlag: false,
+      isDubbedFlag: true,
+      language: 'bn',
+      trackId: 'bn.3',
+      trackDisplayName: 'Bangla',
+      audioIsDefault: false,
+    });
+    const en = scoreYouTubeAudio({
+      hasXtags: true,
+      url: 'https://rr1.googlevideo.com/videoplayback?xtags=acont%3Doriginal%3Alang%3Den-US',
+      isOriginalFlag: true,
+      language: 'en-US',
+      trackId: 'en-US.4',
+      trackDisplayName: 'English (US) original',
+      audioIsDefault: true,
+    });
+    expect(en.isOriginal).toBe(true);
+    expect(ur.isDubbed).toBe(true);
+    expect(bn.isDubbed).toBe(true);
+    expect(en.score).toBeGreaterThan(ur.score);
+    expect(en.score).toBeGreaterThan(bn.score);
+  });
+
+  it('still picks original over Urdu/Bengali when xtags is missing (youtubei.js is_original=true bug)', () => {
+    const ur = scoreYouTubeAudio({
+      hasXtags: false,
+      isOriginalFlag: true, // false positive from Format.js when xtags is absent
+      language: null,
+      trackId: 'ur.10',
+      trackDisplayName: 'Urdu',
+      audioIsDefault: false,
+    });
+    const bn = scoreYouTubeAudio({
+      hasXtags: false,
+      isOriginalFlag: true,
+      language: null,
+      trackId: 'bn.3',
+      trackDisplayName: 'Bangla',
+      audioIsDefault: false,
+    });
+    const en = scoreYouTubeAudio({
+      hasXtags: false,
+      isOriginalFlag: true,
+      language: null,
+      trackId: 'en-US.4',
+      trackDisplayName: 'English (US) original',
+      audioIsDefault: true,
+    });
+    expect(ur.isDubbed).toBe(true);
+    expect(ur.isOriginal).toBe(false);
+    expect(bn.isDubbed).toBe(true);
+    expect(en.isOriginal).toBe(true);
+    expect(en.score).toBeGreaterThan(ur.score);
+    expect(en.score).toBeGreaterThan(bn.score);
+  });
+
+  it('beats geo-defaulted Urdu/Bengali dubs when creator track is explicitly original', () => {
+    const geoDub = scoreYouTubeAudio({
+      hasXtags: true,
+      url: 'https://rr1.googlevideo.com/videoplayback?xtags=acont%3Ddubbed-auto%3Alang%3Dur',
+      isAutoDubbedFlag: true,
+      language: 'ur',
+      trackId: 'ur.10',
+      trackDisplayName: 'Urdu',
+      audioIsDefault: true, // geo-localized default
+    });
+    const orig = scoreYouTubeAudio({
+      hasXtags: true,
+      url: 'https://rr1.googlevideo.com/videoplayback?xtags=acont%3Doriginal%3Alang%3Den',
+      isOriginalFlag: true,
+      language: 'en',
+      trackId: 'en.4',
+      trackDisplayName: 'English original',
+      audioIsDefault: false,
+    });
+    expect(orig.score).toBeGreaterThan(geoDub.score);
+    expect(geoDub.isOriginal).toBe(false);
+  });
+
+  it('picks non-English original (e.g. Japanese original) over English auto-dub', () => {
+    const enDub = scoreYouTubeAudio({
+      hasXtags: true,
+      url: 'https://rr1.googlevideo.com/videoplayback?xtags=acont%3Ddubbed-auto%3Alang%3Den',
+      isAutoDubbedFlag: true,
+      language: 'en',
+      trackId: 'en.10',
+      trackDisplayName: 'English',
+      audioIsDefault: false,
+    });
+    const jaOrig = scoreYouTubeAudio({
+      hasXtags: true,
+      url: 'https://rr1.googlevideo.com/videoplayback?xtags=acont%3Doriginal%3Alang%3Dja',
+      isOriginalFlag: true,
+      language: 'ja',
+      trackId: 'ja.4',
+      trackDisplayName: 'Japanese original',
+      audioIsDefault: true,
+    });
+    expect(jaOrig.score).toBeGreaterThan(enDub.score);
+    expect(jaOrig.language).toBe('ja');
+    expect(jaOrig.isOriginal).toBe(true);
   });
 });
 
