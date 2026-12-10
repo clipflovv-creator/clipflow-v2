@@ -1,4 +1,5 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { Analytics } from '@vercel/analytics/react';
 import { AuthProvider } from './context/AuthContext';
 import ClipFlowHome from './pages/ClipFlowHome';
 import ClipFlowEditor from './pages/ClipFlowEditor';
@@ -68,6 +69,7 @@ function App() {
           </Routes>
         </main>
       </AuthProvider>
+      <Analytics />
     </BrowserRouter>
   );
 }
